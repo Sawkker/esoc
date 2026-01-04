@@ -1,0 +1,257 @@
+// prisma/schema.prisma
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../backend/node_modules/.prisma/client"
+}
+
+// ─────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum EventStatus {
+  OPEN
+  CLOSED
+}
+
+enum EventRoleType {
+  ORGANIZER
+  HOST        // Anfitrión
+  COOK        // Cocinero
+  BUYER       // Encargado de compras
+  TOP_SCORER  // Goleador
+  MVP
+}
+
+// ─────────────────────────────────────────
+// MODELOS
+// ─────────────────────────────────────────
+
+// Usuario
+model User {
+  id        Int              @id @default(autoincrement())
+  name      String
+  email     String           @unique
+  password  String
+  avatarUrl String?          // opcional
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  groups    GroupMember[]
+  eventsAttendance EventAttendance[]
+  tasks     EventTask[]
+  expenses  EventExpense[]
+  eventRoles EventRole[]
+  comments  EventComment[]
+  
+  // Gamification
+  totalPoints Int       @default(0)
+  badges      UserBadge[]
+  roleAspirations EventRoleAspirant[]
+  votesCast     EventVote[] @relation("votesCast")
+  votesReceived EventVote[] @relation("votesReceived")
+
+  // Email Confirmation
+  isEmailConfirmed Boolean @default(false)
+  confirmationToken String?
+}
+
+// Grupo (equipo / grupo de amigos)
+model Group {
+  id        Int            @id @default(autoincrement())
+  name      String
+  imageUrl  String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  members   GroupMember[]
+  events    Event[]
+}
+
+// Relación usuario-grupo con rol
+model GroupMember {
+  id        Int        @id @default(autoincrement())
+  userId    Int
+  groupId   Int
+  role      GroupRole  @default(MEMBER)
+  createdAt DateTime   @default(now())
+
+  user      User       @relation(fields: [userId], references: [id])
+  group     Group      @relation(fields: [groupId], references: [id])
+
+  @@unique([userId, groupId])
+}
+
+enum EventType {
+  SPORT
+  LUDIC
+  GASTRONOMIC
+}
+// Evento (juntada)
+model Event {
+  id              Int               @id @default(autoincrement())
+  groupId         Int
+  title           String
+  description     String?
+  type            EventType         @default(SPORT) // New field
+  sportDateTime   DateTime
+  sportLocation   String?
+  foodDateTime    DateTime?
+  foodLocation    String?
+  status          EventStatus       @default(OPEN)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  group           Group             @relation(fields: [groupId], references: [id])
+  attendance      EventAttendance[]
+  tasks           EventTask[]
+  expenses        EventExpense[]
+  roles           EventRole[]
+  comments        EventComment[]
+  
+  // Gamification
+  badgesAwarded   UserBadge[]
+  roleAspirants   EventRoleAspirant[]
+  votes           EventVote[]
+}
+
+// Asistencia al evento
+model EventAttendance {
+  id        Int      @id @default(autoincrement())
+  eventId   Int
+  userId    Int
+  goesSport Boolean  @default(true)
+  goesFood  Boolean  @default(true)
+  note      String?
+  arrivalTime DateTime?
+
+  event     Event    @relation(fields: [eventId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([eventId, userId])
+}
+
+// Tareas (reservar cancha, comprar bebidas, etc.)
+model EventTask {
+  id          Int       @id @default(autoincrement())
+  eventId     Int
+  description String
+  assignedToId Int?
+  cost        Float?    // costo asociado a la tarea (opcional)
+  completed   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  event       Event     @relation(fields: [eventId], references: [id])
+  assignedTo  User?     @relation(fields: [assignedToId], references: [id])
+}
+
+// Gastos registrados
+model EventExpense {
+  id          Int       @id @default(autoincrement())
+  eventId     Int
+  userId      Int       // quién pagó
+  amount      Float
+  description String?
+  createdAt   DateTime  @default(now())
+
+  event       Event     @relation(fields: [eventId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
+}
+
+// Roles del evento (cocinero, anfitrión, goleador, etc.)
+model EventRole {
+  id        Int           @id @default(autoincrement())
+  eventId   Int
+  userId    Int
+  type      EventRoleType
+  createdAt DateTime      @default(now())
+
+  event     Event         @relation(fields: [eventId], references: [id])
+  user      User          @relation(fields: [userId], references: [id])
+
+  @@unique([eventId, userId, type])
+}
+
+// Comentarios / chat simple de evento
+model EventComment {
+  id        Int      @id @default(autoincrement())
+  eventId   Int
+  userId    Int
+  message   String
+  createdAt DateTime @default(now())
+
+  event     Event    @relation(fields: [eventId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+// ─────────────────────────────────────────
+// GAMIFICATION & VOTING
+// ─────────────────────────────────────────
+
+model Badge {
+  id          Int         @id @default(autoincrement())
+  slug        String      @unique // e.g. "top-scorer-bronze", "cook-master"
+  name        String
+  description String?
+  iconUrl     String?
+  points      Int         @default(0) // Puntos que otorga esta insignia
+  createdAt   DateTime    @default(now())
+
+  users       UserBadge[]
+}
+
+model UserBadge {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  badgeId   Int
+  eventId   Int?     // Evento donde se ganó (opcional)
+  earnedAt  DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  badge     Badge    @relation(fields: [badgeId], references: [id])
+  event     Event?   @relation(fields: [eventId], references: [id])
+}
+
+// Postulantes a un rol (Cook, Host, etc.) antes de que se asigne definitivamente
+model EventRoleAspirant {
+  id        Int           @id @default(autoincrement())
+  eventId   Int
+  userId    Int
+  roleType  EventRoleType
+  createdAt DateTime      @default(now())
+
+  event     Event         @relation(fields: [eventId], references: [id])
+  user      User          @relation(fields: [userId], references: [id])
+
+  @@unique([eventId, userId, roleType])
+}
+
+enum VoteType {
+  ROLE_CANDIDATE  // Voto para elegir quién ocupa el rol (ej. quién será el asador)
+  MVP             // Voto para elegir al MVP del partido
+}
+
+// Votos emitidos por usuarios
+model EventVote {
+  id          Int       @id @default(autoincrement())
+  eventId     Int
+  voterId     Int       // Quién vota
+  candidateId Int       // Por quién vota
+  roleType    EventRoleType? // Si es voto para rol, qué rol
+  type        VoteType
+  createdAt   DateTime  @default(now())
+
+  event       Event     @relation(fields: [eventId], references: [id])
+  voter       User      @relation(fields: [voterId], references: [id], name: "votesCast")
+  candidate   User      @relation(fields: [candidateId], references: [id], name: "votesReceived")
+
+  @@unique([eventId, voterId, type, roleType]) // Un voto por tipo/rol por evento
+}

@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+:root {
+  --background: #202020;
+  --foreground: #ededed;
+
+  /* Retro Palette */
+  --retro-green: #4ade80;
+  /* Neon Green */
+  --retro-pink: #f472b6;
+  /* Hot Pink */
+  --retro-yellow: #facc15;
+  /* Cyber Yellow */
+  --retro-blue: #60a5fa;
+  /* Sky Blue */
+  --retro-dark: #111827;
+  /* Dark Gray */
+  --retro-light: #f3f4f6;
+  /* Light Gray */
+  --retro-border: 4px;
+  /* Pixel Border Thickness */
+}
+
+body {
+  background-color: var(--retro-dark);
+  color: var(--foreground);
+  image-rendering: pixelated;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-press-start), cursive;
+  text-transform: uppercase;
+}
